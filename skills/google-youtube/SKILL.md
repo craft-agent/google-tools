@@ -74,7 +74,9 @@ as a command line or a web page.
 - `comments` (`video` or `thread`): a video's comment threads, each with the
   replies Google included, or one thread's replies. Pass a thread's
   `comment_id` as `thread` to read all its replies. A video whose comments
-  are off is `forbidden`.
+  are off is `forbidden`. With `held: true` and a `video` of the channel's
+  own, the threads held for review, which only the channel sees: their ids
+  are what `google_youtube_comment_moderate` publishes.
 - `my_channel`: the label's own channel, with its keywords and settings.
 - `my_videos`: the channel's uploads, newest first in the uploads playlist's
   order, private, unlisted and scheduled ones included (`publish_at` says
@@ -147,7 +149,11 @@ sent.
   person asked to say.
 - `google_youtube_comment_moderate` (`comments`, 1 to 50, `moderation`
   `publish` or `hold`): a published comment is public at once; a held one
-  waits for review.
+  waits for review. To publish a held comment, find it with the read's
+  `comments` and `held: true`.
+- The channel's own comments cannot be moderated: YouTube keeps them as they
+  are, so the tools refuse them. The person deletes their own comment on
+  YouTube.
 - `google_youtube_comment_reject` (`comments`, `ban_author`): a rejected
   comment cannot be published again, and a ban keeps the author's later
   comments off the channel. It asks every time; use it only when the person
