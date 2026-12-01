@@ -115,7 +115,13 @@ export const youtubeReadInput = z.strictObject({
     .string()
     .optional()
     .describe(
-      "comments: the `comment_id` of a thread, whose replies to list; never with `video`, `order` or `search_terms`.",
+      "comments: the `comment_id` of a thread, whose replies to list; never with `video`, `order`, `search_terms` or `held`.",
+    ),
+  held: z
+    .boolean()
+    .optional()
+    .describe(
+      "comments, with `video`: true lists the threads held for review instead of the published ones, by `time` (`relevance` is refused with it); only the video's channel sees them.",
     ),
   search_terms: z
     .string()
