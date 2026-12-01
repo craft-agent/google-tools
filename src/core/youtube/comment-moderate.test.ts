@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
 import {
+  CHANNEL,
   COMMENTS_URL,
   COMMENT_THREADS_URL,
   OTHER_THREAD,
@@ -11,6 +12,8 @@ import {
   commentsHandler,
   freshTokens,
   replyComment,
+  respond,
+  threadResource,
   topComment,
   videoHandler,
   writableVideo,
@@ -21,6 +24,18 @@ beforeEach(freshTokens)
 afterEach(cleanUp)
 
 const MODERATE_URL = `${COMMENTS_URL}/setModerationStatus`
+
+/** A made-up held comment, which `comments.list` by id does not return. */
+const HELD = "UgxMadeUpHeldId0001"
+
+/** `GET` of the thread list as asked for the held threads of the channel: one page of `threads` for each given, the token of the next being its index. */
+const heldThreadsHandler = (...pages: unknown[][]) =>
+  respond(COMMENT_THREADS_URL, (request) => {
+    const index = Number(request.url.searchParams.get("pageToken") ?? 0)
+    return {
+      json: { items: pages[index] ?? [], nextPageToken: index + 1 < pages.length ? String(index + 1) : undefined },
+    }
+  })
 
 describe("google_youtube_comment_moderate", () => {
   test("reads the comments, the channel and the videos, then sends one POST that publishes them", async () => {
@@ -125,6 +140,64 @@ describe("google_youtube_comment_moderate", () => {
 
     expect(h.calls()[2]!.url.searchParams.get("id")).toBe(`${OTHER_VIDEO},${VIDEO}`)
     expect(result).toEqual({ comments: [OTHER_THREAD, THREAD], moderation: "published", videos: [OTHER_VIDEO, VIDEO] })
+  })
+
+  test("a comment Google's list does not return is found among the held threads, over their pages, and published", async () => {
+    const h = await writeFixture({
+      handlers: [heldThreadsHandler([threadResource(OTHER_THREAD, "Not asked for.")], [threadResource(HELD)])],
+    })
+
+    const result = await h.commentModerate.run({ comments: [THREAD, HELD] })
+
+    expect(h.lines()).toEqual([
+      `GET ${COMMENTS_URL}`,
+      "GET https://youtube.googleapis.com/youtube/v3/channels",
+      `GET ${COMMENT_THREADS_URL}`,
+      `GET ${COMMENT_THREADS_URL}`,
+      "GET https://youtube.googleapis.com/youtube/v3/videos",
+      `POST ${MODERATE_URL}`,
+    ])
+    expect(h.calls()[0]!.url.searchParams.get("id")).toBe(`${THREAD},${HELD}`)
+    const query = {
+      part: "snippet",
+      allThreadsRelatedToChannelId: CHANNEL,
+      moderationStatus: "heldForReview",
+      maxResults: "100",
+      textFormat: "plainText",
+    }
+    expect(Object.fromEntries(h.calls()[2]!.url.searchParams)).toEqual(query)
+    expect(Object.fromEntries(h.calls()[3]!.url.searchParams)).toEqual({ ...query, pageToken: "1" })
+    expect(Object.fromEntries(h.calls()[4]!.url.searchParams)).toEqual({ part: "snippet,status", id: VIDEO })
+    expect(h.writes()[0]!.url.searchParams.get("id")).toBe(`${THREAD},${HELD}`)
+    expect(result).toEqual({ comments: [THREAD, HELD], moderation: "published", videos: [VIDEO] })
+  })
+
+  test("stops paging the held threads once every missing comment is found", async () => {
+    const h = await writeFixture({
+      handlers: [heldThreadsHandler([threadResource(HELD)], [threadResource("UgxLater")])],
+    })
+
+    await h.commentModerate.run({ comments: [HELD] })
+
+    expect(h.lines().filter((line) => line === `GET ${COMMENT_THREADS_URL}`)).toHaveLength(1)
+  })
+
+  test("reads the channel once when the held threads are read", async () => {
+    const h = await writeFixture({ handlers: [heldThreadsHandler([threadResource(HELD)])] })
+
+    await h.commentModerate.run({ comments: [HELD] })
+
+    expect(h.lines().filter((line) => line === "GET https://youtube.googleapis.com/youtube/v3/channels")).toHaveLength(
+      1,
+    )
+  })
+
+  test("does not read the held threads when every comment was returned", async () => {
+    const h = await writeFixture({ handlers: [heldThreadsHandler([threadResource(HELD)])] })
+
+    await h.commentModerate.run({ comments: [THREAD, OTHER_THREAD] })
+
+    expect(h.lines()).not.toContain(`GET ${COMMENT_THREADS_URL}`)
   })
 
   test("the targets are each comment on its video, a reply under its own id", async () => {

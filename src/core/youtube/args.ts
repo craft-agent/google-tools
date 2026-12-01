@@ -40,7 +40,13 @@ export type ChannelAsk = { given: string; ref: ChannelRef }
 
 /** What a read of comments asks Google for: the threads of a video, or the replies of a thread. */
 export type CommentsRequest =
-  | { video: string; order: (typeof COMMENT_ORDERS)[number]; searchTerms: string | undefined; page: Page }
+  | {
+      video: string
+      held: boolean
+      order: (typeof COMMENT_ORDERS)[number]
+      searchTerms: string | undefined
+      page: Page
+    }
   | { thread: string; page: Page }
 
 export function refusal(message: string): ToolError {
@@ -129,20 +135,27 @@ export function checkedChannels(channels: readonly string[]): ChannelAsk[] {
   return [...asks.values()]
 }
 
-/** The arguments of a read of comments, checked: exactly one of `video` and `thread`, and `order` and `search_terms` only with a video. */
+/** The arguments of a read of comments, checked: exactly one of `video` and `thread`, and `held`, `order` and `search_terms` only with a video. */
 export function checkedComments(args: YoutubeReadArgs): CommentsRequest {
   const { video, thread } = args
   const page = pageOf("comments", args.limit, args.page_token)
   if (video !== undefined && thread === undefined) {
+    const held = args.held ?? false
+    if (held && args.order === "relevance") {
+      throw refusal(
+        "Method comments lists held threads by `time` only; Google ignores `held` when they are ordered by `relevance`.",
+      )
+    }
     return {
       video: videoId(video),
-      order: orderOf("Method comments", args.order, COMMENT_ORDERS),
+      held,
+      order: held ? "time" : orderOf("Method comments", args.order, COMMENT_ORDERS),
       searchTerms: args.search_terms === undefined ? undefined : collapsed("search_terms", args.search_terms),
       page,
     }
   }
   if (thread !== undefined && video === undefined) {
-    const stray = (["order", "search_terms"] as const).find((name) => args[name] !== undefined)
+    const stray = (["held", "order", "search_terms"] as const).find((name) => args[name] !== undefined)
     if (stray !== undefined) throw refusal(`Method comments takes no \`${stray}\` with \`thread\`.`)
     return { thread: commentId(thread), page }
   }

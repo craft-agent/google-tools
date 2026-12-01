@@ -6,6 +6,7 @@ import { shown } from "../run/ids"
 import { parseReply } from "../sheets/reply"
 import type { ChannelAsk, CommentsRequest, SearchRequest } from "./args"
 import { channelReply, channelView, type ChannelView } from "./channel-view"
+import { MODERATION_STATUSES } from "./comment-args"
 import { repliesList, commentView, threadView, threadsList, type CommentView } from "./comment-view"
 import type { ChannelRef } from "./ids"
 import type { Page } from "./paging"
@@ -164,8 +165,8 @@ async function requestComments(
 }
 
 /**
- * One page of the comment threads of a video, or of the replies of a thread.
- * Google serves both only to `youtube.force-ssl`, so a label without it is
+ * One page of the comment threads of a video (those held for review when
+ * `held`), or of the replies of a thread. Google serves both only to `youtube.force-ssl`, so a label without it is
  * refused before anything is sent.
  */
 export async function readComments(
@@ -186,6 +187,7 @@ export async function readComments(
   const reply = await requestComments(client, YOUTUBE_ROUTES.commentThreads, {
     part: "snippet,replies",
     videoId: request.video,
+    moderationStatus: request.held ? MODERATION_STATUSES.hold : undefined,
     order: request.order,
     searchTerms: request.searchTerms,
     ...pageQuery(request.page),

@@ -67,6 +67,59 @@ describe("google_youtube_read comments of a video", () => {
     })
   })
 
+  test("held lists the threads held for review, in the same shape and with the same order, terms and paging", async () => {
+    const h = await fixture([answer(COMMENT_THREADS_URL, { items: [threadResource()], nextPageToken: "more" })])
+
+    const result = await h.read({
+      method: "comments",
+      video: VIDEO,
+      held: true,
+      order: "time",
+      search_terms: "made",
+      limit: 50,
+      page_token: "tok",
+    })
+
+    expect(queryOf(h)).toEqual({
+      part: "snippet,replies",
+      videoId: VIDEO,
+      moderationStatus: "heldForReview",
+      order: "time",
+      searchTerms: "made",
+      textFormat: "plainText",
+      maxResults: "50",
+      pageToken: "tok",
+    })
+    expect(result.next_page_token).toBe("more")
+    expect(result.comments).toEqual([expect.objectContaining({ comment_id: THREAD, reply_count: 0, replies: [] })])
+  })
+
+  test("held orders by time when no order is given, since Google ignores held under relevance", async () => {
+    const h = await fixture([answer(COMMENT_THREADS_URL, { items: [] })])
+
+    await h.read({ method: "comments", video: VIDEO, held: true })
+
+    expect(queryOf(h)).toMatchObject({ moderationStatus: "heldForReview", order: "time" })
+  })
+
+  test("held with order relevance is refused before anything is sent", async () => {
+    const h = await fixture([])
+
+    const error = await toolError(h.read({ method: "comments", video: VIDEO, held: true, order: "relevance" }))
+
+    expect(error.code).toBe("invalid_argument")
+    expect(error.message).toContain("`time` only")
+    expect(h.calls()).toEqual([])
+  })
+
+  test("held false sends no moderation status", async () => {
+    const h = await fixture([answer(COMMENT_THREADS_URL, { items: [] })])
+
+    await h.read({ method: "comments", video: VIDEO, held: false })
+
+    expect(queryOf(h)).not.toHaveProperty("moderationStatus")
+  })
+
   test("returns each thread with its reply count and the replies Google included", async () => {
     const h = await fixture([
       answer(COMMENT_THREADS_URL, {
@@ -200,6 +253,11 @@ describe("google_youtube_read comments arguments", () => {
       "search terms with a thread",
       { method: "comments", thread: THREAD, search_terms: "x" },
       "Method comments takes no `search_terms` with `thread`.",
+    ],
+    [
+      "held with a thread",
+      { method: "comments", thread: THREAD, held: true },
+      "Method comments takes no `held` with `thread`.",
     ],
     [
       "an order of search",

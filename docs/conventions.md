@@ -1599,6 +1599,25 @@ along?: rows|columns }`, which holds when the cell's row (or column) carries
     choose to; replying there is the person's to do on YouTube.
   - A video added to a playlist may be any video the account can see, as on
     YouTube.
+- **A held comment is found among the held threads.** `comments.list` by
+  `id` does not return a comment held for review, so a held comment could
+  never be published. When an id is not among what it returns, the
+  moderation looks for it among the channel's threads held for review
+  (`commentThreads.list` with `allThreadsRelatedToChannelId` and
+  `moderationStatus=heldForReview`, up to 10 pages of 100), which give each
+  one's video; one still missing is `not_found`.
+- **The channel's own comments are not moderated.** On a real channel,
+  holding and rejecting a comment the channel itself wrote answered as done
+  and left it as it was, so a call would report a change that did not
+  happen. Publishing, holding and rejecting refuse a comment whose author is
+  the label's channel, `invalid_argument`, nothing sent; the person deletes
+  their own comment on YouTube.
+- **Held comments can be read.** The read's `comments` takes `held` with a
+  `video`: the video's threads held for review, which only its channel sees,
+  so the comment to publish can be named. A label of another channel gets
+  Google's refusal. They are ordered by `time`: under `relevance`, Google
+  ignored the filter and returned published threads, so `relevance` is
+  refused with `held`.
 - **An update sends what it touches back whole.** `playlists.update`,
   `playlistItems.update` and `channels.update` delete the properties a sent
   part leaves out, so each tool reads the resource and sends its writable
