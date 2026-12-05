@@ -618,7 +618,7 @@ and every entry point checks them the same way.
   unverified-app screen once per login
   ([expiration](https://developers.google.com/identity/protocols/oauth2#expiration),
   [personal use](https://developers.google.com/identity/protocols/oauth2/production-readiness/restricted-scope-verification#personal-use)).
-  The README says how to set it.
+  [Google accounts](accounts.md) says how to set it.
 - **Consent runs only in `login`, a command a person runs.** It opens the
   browser on the loopback redirect (`http://127.0.0.1:<port>`) with PKCE
   (`S256`), the flow Google keeps for Desktop clients now that the
@@ -655,7 +655,7 @@ and every entry point checks them the same way.
   nothing more, and `login --read-only` only for their read scopes. A label
   for Sheets then holds no mail scope, and a leaked token reaches no further
   than the toolsets it was meant for. One label may hold Workspace and Cloud
-  scopes together; the README recommends a label per use.
+  scopes together; [Google accounts](accounts.md) recommends a label per use.
 - **Every login also asks for `openid` and `email`**, which are not
   sensitive, so the label records the address of the account that consented.
   The account read shows it, and a token check notices a login made with
