@@ -1,0 +1,265 @@
+# Tools and skills
+
+Every tool the package registers, by toolset. Each toolset comes with a skill
+that tells an agent how to use its tools;
+[`settings.md`](settings.md#skills-and-toolsets) says which skills each harness
+registers.
+
+## Account (`account`)
+
+On by default. Shows which Google accounts are set up and what each can reach.
+
+| Tool                  | What it does                                                                                                                                                                 | Class |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- |
+| `google_account_read` | `list`: each account's credential source, address, scopes, toolsets and problem. `check`: refresh the token and ask Google whose account it is, against the address recorded | read  |
+
+`list` reads local state and never contacts Google. Neither method returns a
+token, a client secret or a client id. When a credential needs a person, the
+result carries the one command to run.
+
+## Sheets (`sheets`)
+
+On by default. Finds, reads and writes Google spreadsheets: their values,
+formatting, structure and protections.
+The `format` read also returns rich-text runs as `text` and styles, in
+`transform`'s `rich_text` shape with a UTF-16 `start` index added. Only styled
+text within a cell's first 2,000 characters is returned; `runs_clipped: true`
+marks a run cut or dropped by that budget.
+
+| Tool                        | What it does                                                                                                                                                                                                                                                                                                                                          | Class             |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------- |
+| `google_sheets_read`        | `list`: spreadsheets by name. `view`: a spreadsheet's tabs. `values`: cells of A1 ranges. `snapshot`: a tab or block exported as a PDF and rendered to PNG files. `format`: cell formats and sizes. `structure`: merges, groups, tables, rules, filters, views, charts and protections (and pivots on request). `metadata`: developer metadata by key | read              |
+| `google_sheets_create`      | create a spreadsheet, with named tabs if asked                                                                                                                                                                                                                                                                                                        | add               |
+| `google_sheets_tab_add`     | add a tab to a spreadsheet                                                                                                                                                                                                                                                                                                                            | add               |
+| `google_sheets_append`      | add rows below a range's data, or to a native table                                                                                                                                                                                                                                                                                                   | add               |
+| `google_sheets_edit`        | overwrite the cells of A1 ranges                                                                                                                                                                                                                                                                                                                      | overwrite         |
+| `google_sheets_clear`       | empty the values of A1 ranges                                                                                                                                                                                                                                                                                                                         | overwrite         |
+| `google_sheets_format`      | cell formats, borders, sizes, hide, group, unmerge, freeze, tab colour, visibility, position and gridlines                                                                                                                                                                                                                                            | idempotent change |
+| `google_sheets_add`         | insert rows and columns, duplicate a tab, add a table, conditional rule, validation, filter, filter view, chart, pivot or developer metadata                                                                                                                                                                                                          | add               |
+| `google_sheets_restructure` | delete or move rows and columns, merge, delete or rename tabs, rename the spreadsheet, set its locale and time zone, change or delete tables, rules, validation, filters, views, charts, pivots and metadata                                                                                                                                          | administrative    |
+| `google_sheets_transform`   | sort, find and replace, copy, cut, dedupe, trim, split text, autofill, notes, rich text                                                                                                                                                                                                                                                               | administrative    |
+| `google_sheets_protect`     | add, change or delete protected ranges                                                                                                                                                                                                                                                                                                                | administrative    |
+
+The toolset asks for `spreadsheets.readonly` and `drive.metadata.readonly` to
+read, and `spreadsheets` to write; `--read-only` leaves the write scope out.
+A `snapshot` goes through Google's export, which takes the drive toolset's
+read scope, so a label that takes snapshots is logged in with the drive
+toolset too.
+`format`, `add`, `restructure`, `transform` and `protect` take a list of
+`operations`, each an `op` from the tool's own vocabulary, sent as one
+`spreadsheets.batchUpdate`, so all of them land or none does.
+`edit`, `clear`, `restructure` and `transform` take `expect`: up to 200
+cells and the values they must show now, or a cell and the developer-metadata
+key (and value) its row must carry, so a row is found by its mark wherever
+sorting moved it. If any differs the call writes nothing and fails as `stale`,
+naming the cells. These four return `before`, the replaced cells, to give back
+to `edit` as an undo. `protect` lists every editor each protection leaves.
+Named ranges as ranges, slicers, banded ranges and data sources are not
+offered.
+
+## Gmail (`gmail`)
+
+On by default. Finds and reads mail, sends it, keeps drafts, and keeps the
+mailbox in order with labels and the trash.
+
+| Tool                        | What it does                                                                                                                                                                                             | Class             |
+| --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------- |
+| `google_gmail_read`         | `search`: messages by Gmail query. `message`, `thread`: their text and attachment lists. `labels`: the labels. `drafts`, `draft`: drafts. `attachment`: save one attachment under the download directory | read              |
+| `google_gmail_send`         | send a new mail or a reply, or an existing draft by `draft_id`                                                                                                                                           | administrative    |
+| `google_gmail_draft_create` | keep a new mail as a draft                                                                                                                                                                               | add               |
+| `google_gmail_draft_edit`   | replace the whole message of a draft                                                                                                                                                                     | overwrite         |
+| `google_gmail_draft_delete` | delete a draft for good                                                                                                                                                                                  | administrative    |
+| `google_gmail_label`        | add and remove labels on messages or threads (archive, mark read, star), or take mail out of the trash                                                                                                   | idempotent change |
+| `google_gmail_label_create` | create a label, with colours if asked                                                                                                                                                                    | add               |
+| `google_gmail_trash`        | move messages or threads to the trash                                                                                                                                                                    | overwrite         |
+
+The toolset asks for `gmail.readonly` to read, and `gmail.send`,
+`gmail.compose` and `gmail.modify` to write; `--read-only` asks only for
+`gmail.readonly`. Sending is administrative: it asks every time, and its
+prompt names every recipient, blind copies included. A
+[grant](permissions.md#writes-no-one-is-there-to-approve) over
+`google_gmail_send` can bound the number of recipients, whether a mail may go
+outside the account's own domain, and whether it may carry attachments.
+Attachments are read only from the directories of the `upload_dirs`
+[setting](settings.md), empty by default, so none can be attached until a
+person names one. Bodies are clipped (20,000 characters for a message, 60,000
+for a thread) and the result says so. Permanent deletion, filters, forwarding
+and mailbox settings are not offered.
+
+## Drive (`drive`)
+
+On by default. Finds, reads, downloads and exports files, shows who can reach
+a file, uploads files from the machine, and keeps in order what the tools made:
+folders, copies, names, places and the trash.
+
+| Tool                         | What it does                                                                                                                                                                                     | Class             |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------- |
+| `google_drive_read`          | `search`: files by words or a Drive query. `file`: one file with who can reach it. `drives`: the shared drives. `download`: save a file, or a Google file exported, under the download directory | read              |
+| `google_drive_upload`        | upload one file from an upload directory to My Drive or a folder only the account reaches                                                                                                        | add               |
+| `google_drive_folder_create` | create a folder                                                                                                                                                                                  | add               |
+| `google_drive_copy`          | copy one file                                                                                                                                                                                    | add               |
+| `google_drive_rename`        | give a file or folder a new name                                                                                                                                                                 | idempotent change |
+| `google_drive_move`          | move a file or folder to another folder                                                                                                                                                          | idempotent change |
+| `google_drive_trash`         | move files or folders to the trash                                                                                                                                                               | overwrite         |
+| `google_drive_restore`       | take files or folders out of the trash                                                                                                                                                           | idempotent change |
+
+The toolset asks for `drive.readonly` to read and `drive.file` to write;
+`--read-only` asks only for `drive.readonly`. `drive.file` reaches only the
+files and folders these tools created, or a person opened with them: Google
+refuses a write to any other, and the tool reports it as `forbidden`.
+Nothing is put into or taken out of a shared place: the destination of an
+upload, a new folder, a copy or a move must be a folder the account owns and
+no one else reaches (not in a shared drive, no permission beyond the owner's),
+since an item put in a folder takes its permissions, and an item in a shared
+folder or shared drive is not moved out. Uploads are read only from the
+directories of the `upload_dirs` [setting](settings.md), empty by default.
+A file under a directory of `encrypt_dirs` goes up only encrypted with
+[age](https://github.com/FiloSottile/age) to the public keys of
+`age_recipients` (age must be installed), named `.age`; the package holds no
+secret key and never decrypts. Downloads are saved up to 2 GiB; a Google
+Docs, Sheets, Slides, Drawings or Apps Script file is exported (Google exports
+up to 10 MB, and not Vids). Trashed items are deleted by Drive after 30 days;
+`google_drive_restore` undoes it. Changing who can reach a file, deleting for
+good, revisions and managing shared drives are not offered.
+
+## Comments (`comments`)
+
+On by default. Reads the comment threads of a spreadsheet or another Drive
+file, adds comments and replies, resolves and reopens threads, and edits and
+deletes the account's own comments.
+
+| Tool                     | What it does                                                                                                             | Class             |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------ | ----------------- |
+| `google_comments_read`   | the comment threads of one file with their replies; in a spreadsheet, the cell of each, and `ranges` limits them to some | read              |
+| `google_comments_add`    | add a comment, or a reply to a thread; in a spreadsheet on one cell, and a thread may be assigned                        | administrative    |
+| `google_comments_status` | resolve or reopen a thread                                                                                               | idempotent change |
+| `google_comments_edit`   | replace the text of the account's own comment or reply                                                                   | overwrite         |
+| `google_comments_delete` | delete the account's own comment with every reply in it, or one reply                                                    | administrative    |
+
+The toolset asks for `spreadsheets.readonly` and `drive.readonly` to read and
+`spreadsheets` and `drive.file` to write; `--read-only` leaves the write scopes
+out. A spreadsheet's comments are its own, anchored to one cell. On any other
+file a comment is not anchored, and `drive.file` reaches only the files these
+tools created or a person opened with them: Google refuses a write to any
+other, and the tool reports it as `forbidden`. Adding is administrative: an
+assignee and every address a text mentions (`+name@example.com`) is emailed by
+Google, mail cannot be taken back, and the prompt lists them first. An edit
+that would mention a new address is refused, so an edit emails nobody. Google
+keeps no deleted comment, and a deleted thread takes its replies with it. Only
+the account's own comments are edited or deleted. A spreadsheet's change counts
+only when Google reports it saved; otherwise the tool says it may or may not
+have been made. Comments on files these tools did not create, anchoring a
+comment outside a spreadsheet and assigning one there are not offered.
+
+## Cloud Run (`run`)
+
+Off by default. Reads a project's Cloud Run services and jobs, deploys them
+from the project's own images, splits traffic, runs and cancels jobs, and
+deletes revisions, services and jobs.
+
+| Tool                          | What it does                                                                                                                                                                                                                | Class          |
+| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- |
+| `google_run_read`             | `services`, `service`: services with their traffic and settings. `revisions`, `revision`. `jobs`, `job`, `executions`, `execution`, `tasks`: jobs and their runs. `iam`: a service's or job's policy. `operation`: a change | read           |
+| `google_run_service_deploy`   | deploy an image to a service, creating it when there is none                                                                                                                                                                | overwrite      |
+| `google_run_traffic_set`      | replace a service's traffic split between its revisions and the latest, with tags                                                                                                                                           | overwrite      |
+| `google_run_job_deploy`       | deploy an image to a job, creating it when there is none                                                                                                                                                                    | overwrite      |
+| `google_run_job_run`          | start an execution of a job, with overrides of plain variables, args, task count and timeout for that run                                                                                                                   | add            |
+| `google_run_execution_cancel` | cancel an execution that is still running                                                                                                                                                                                   | overwrite      |
+| `google_run_revision_delete`  | delete a revision that no traffic or tag reaches                                                                                                                                                                            | administrative |
+| `google_run_service_delete`   | delete a service with every revision                                                                                                                                                                                        | administrative |
+| `google_run_job_delete`       | delete a job with its executions                                                                                                                                                                                            | administrative |
+
+The toolset asks for `run.readonly` to read and `run` to write; `--read-only`
+asks only for `run.readonly`, and `cloud-platform` is never asked. Every call
+names its `project` and `region`, with no default. An image must sit in the
+project's own Artifact Registry or Container Registry; any other is refused
+before anyone is asked, and a
+[grant](permissions.md#writes-no-one-is-there-to-approve) over a deploy can
+bound the image's repository path (`image`, a `prefix` such as
+`asia-northeast1-docker.pkg.dev/my-proj/apps/api`). A deploy changes only the
+image and the settings its arguments name, on one container, and sends the
+rest of the service or job back as Google gave it; a new one takes Google's
+defaults, so invoking a service needs IAM. Environment values are never
+returned or shown: variables come back by name and kind, and one that
+references a secret is never set, removed or overridden. Writes wait up to two
+minutes for Google's operation and return it when it is still running; a job
+run returns once the execution has started. A revision that traffic or a tag
+still reaches is not deleted. Changing IAM or public access, the service
+account, ingress, network, secrets and volumes, building from source and
+deleting an execution are not offered.
+
+`revisions` and `revision` return images already resolved to digests:
+`images[].image` and `digest` are the same `…@sha256:…` reference, not the tag
+deployed. A project that does not exist or whose Cloud Run Admin API is off
+is `forbidden`; a region that does not exist is `upstream_error`, with
+Google's reason (such as `Unsupported region …`) in the message. `not_found`
+means a service, job, revision, execution or operation does not exist.
+
+## YouTube (`youtube`)
+
+Off by default. Reads public YouTube, a video's caption tracks and, for the
+channel a label was logged in for, its own uploads and analytics; edits,
+publishes, uploads and captions the channel's own videos; answers and
+moderates their comments; manages the channel's playlists; and changes the
+channel's settings and watermark.
+
+| Tool                              | What it does                                                                                                                                                                                                                                                                                   | Class          |
+| --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- |
+| `google_youtube_read`             | `search`: videos, channels or playlists. `videos`, `channels`: by id, handle or address. `playlist`: a playlist and its items. `comments`: a video's threads or a thread's replies. `my_channel`, `my_videos`: the channel and its uploads. `captions`: a video's tracks. `analytics`: reports | read           |
+| `google_youtube_video_upload`     | uploads a video from `upload_dirs`, always private                                                                                                                                                                                                                                             | add            |
+| `google_youtube_caption_add`      | adds a caption track from a file that carries its timings                                                                                                                                                                                                                                      | add            |
+| `google_youtube_video_edit`       | changes a video's title, description, tags, category, languages, license, embedding, flags and localizations                                                                                                                                                                                   | overwrite      |
+| `google_youtube_thumbnail_set`    | sets a video's custom thumbnail from a JPEG or PNG                                                                                                                                                                                                                                             | overwrite      |
+| `google_youtube_caption_update`   | replaces a caption track's file or changes whether it is a draft                                                                                                                                                                                                                               | overwrite      |
+| `google_youtube_privacy_set`      | makes a video or a playlist private, unlisted or public, or schedules a video                                                                                                                                                                                                                  | administrative |
+| `google_youtube_comment_reply`    | replies as the channel to a comment thread on one of its videos                                                                                                                                                                                                                                | add            |
+| `google_youtube_comment_moderate` | publishes comments or holds them for review                                                                                                                                                                                                                                                    | overwrite      |
+| `google_youtube_comment_reject`   | rejects comments for good, optionally banning their authors                                                                                                                                                                                                                                    | administrative |
+| `google_youtube_playlist_create`  | creates a playlist, always private                                                                                                                                                                                                                                                             | add            |
+| `google_youtube_playlist_edit`    | changes a playlist's title, description, default language and localizations                                                                                                                                                                                                                    | overwrite      |
+| `google_youtube_playlist_add`     | adds a video to a playlist, at a position and with a note                                                                                                                                                                                                                                      | add            |
+| `google_youtube_playlist_move`    | moves a playlist entry to another position                                                                                                                                                                                                                                                     | idempotent     |
+| `google_youtube_playlist_remove`  | takes an entry out of a playlist; the video stays                                                                                                                                                                                                                                              | overwrite      |
+| `google_youtube_channel_edit`     | changes the channel's description, keywords, country, default language and trailer                                                                                                                                                                                                             | overwrite      |
+| `google_youtube_watermark_set`    | sets the watermark shown on every video from a JPEG or PNG                                                                                                                                                                                                                                     | overwrite      |
+| `google_youtube_watermark_remove` | removes the watermark                                                                                                                                                                                                                                                                          | overwrite      |
+
+The writes reach the channel's own videos, comments, playlists and trailer
+only; another channel's is refused before anything is sent, and so is the
+uploads playlist. Replies go only to threads on the channel's own videos, and
+a rejected comment cannot be published again. A playlist is created private
+and, like a video, made unlisted or public with `google_youtube_privacy_set`. An upload always goes up private, since
+Google makes a video sent without a privacy public, and
+`google_youtube_privacy_set` publishes it once the person has seen it; it is
+administrative, so it asks every time. Files come from `upload_dirs` and are
+pinned to what the prompt showed; a file under `encrypt_dirs` is refused,
+since YouTube would hold only ciphertext. A video is at most 2 GiB, or what
+`youtube_upload_max_gib` sets; uploads come from a bucket of their own, 100 a
+day by default. Nothing deletes a video, a caption track, a comment or a
+playlist; marking spam and the whole channel's made-for-kids setting are not
+offered, and the channel's name, handle, picture, banner, links, home tab
+and translations stay with YouTube Studio.
+
+The toolset asks for `youtube.readonly` and `yt-analytics.readonly` to read
+and `youtube.force-ssl` to write. Google serves comments and caption tracks
+only to `youtube.force-ssl`, so a label logged in with `--read-only` cannot
+read them. A consent picks one channel (a brand account's on Google's
+chooser), so log in a label per channel; an account with no channel reads
+public YouTube only. Enable the YouTube Data API v3 and the YouTube Analytics
+API in the client's Cloud project. Google counts quota per Cloud project and
+Pacific day, about 100 searches and 10,000 units for everything else, shared
+with whatever else uses the project; the tools do not count it, and a spent
+quota is `rate_limited` until midnight Pacific time. Transcripts and
+downloads of other channels' videos and settings only YouTube Studio changes
+are not offered.
+
+## Grants (`grants`)
+
+Off by default. Delegates bounded writes for jobs where no person can answer;
+see [Writes no one is there to approve](permissions.md#writes-no-one-is-there-to-approve).
+
+| Tool                  | What it does                                             | Class          |
+| --------------------- | -------------------------------------------------------- | -------------- |
+| `google_grant_create` | ask a person to delegate one tool's writes within limits | administrative |
+| `google_grant_read`   | list grants and their use, or read the usage log         | read           |
+| `google_grant_revoke` | remove a grant so no more calls run under it             | overwrite      |
