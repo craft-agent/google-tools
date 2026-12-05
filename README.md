@@ -126,13 +126,14 @@ The toolset asks for `gmail.readonly` to read, and `gmail.send`,
 `gmail.compose` and `gmail.modify` to write; `--read-only` asks only for
 `gmail.readonly`. Sending is administrative: it asks every time, and its
 prompt names every recipient, blind copies included. A
-[grant](#writes-no-one-is-there-to-approve) over `google_gmail_send` can bound
-the number of recipients, whether a mail may go outside the account's own
-domain, and whether it may carry attachments. Attachments are read only from
-the directories of the `upload_dirs` [setting](docs/settings.md), empty by
-default, so none can be attached until a person names one. Bodies are clipped
-(20,000 characters for a message, 60,000 for a thread) and the result says so.
-Permanent deletion, filters, forwarding and mailbox settings are not offered.
+[grant](docs/permissions.md#writes-no-one-is-there-to-approve) over
+`google_gmail_send` can bound the number of recipients, whether a mail may go
+outside the account's own domain, and whether it may carry attachments.
+Attachments are read only from the directories of the `upload_dirs`
+[setting](docs/settings.md), empty by default, so none can be attached until a
+person names one. Bodies are clipped (20,000 characters for a message, 60,000
+for a thread) and the result says so. Permanent deletion, filters, forwarding
+and mailbox settings are not offered.
 
 ### Drive (`drive`)
 
@@ -222,8 +223,8 @@ asks only for `run.readonly`, and `cloud-platform` is never asked. Every call
 names its `project` and `region`, with no default. An image must sit in the
 project's own Artifact Registry or Container Registry; any other is refused
 before anyone is asked, and a
-[grant](#writes-no-one-is-there-to-approve) over a deploy can bound the
-image's repository path (`image`, a `prefix` such as
+[grant](docs/permissions.md#writes-no-one-is-there-to-approve) over a deploy can
+bound the image's repository path (`image`, a `prefix` such as
 `asia-northeast1-docker.pkg.dev/my-proj/apps/api`). A deploy changes only the
 image and the settings its arguments name, on one container, and sends the
 rest of the service or job back as Google gave it; a new one takes Google's
@@ -303,7 +304,8 @@ are not offered.
 
 ### Grants (`grants`)
 
-Off by default. Delegates bounded writes for jobs where no person can answer.
+Off by default. Delegates bounded writes for jobs where no person can answer;
+see [Writes no one is there to approve](docs/permissions.md#writes-no-one-is-there-to-approve).
 
 | Tool                  | What it does                                             | Class          |
 | --------------------- | -------------------------------------------------------- | -------------- |
@@ -415,111 +417,6 @@ line, with double quotes and Python's `True` for `integer`:
 OPTIONS: dict[str, str | dict[str, object]] = {"notes_dir": "path", "note_limit": {"type": "number", "integer": True, "min": 1, "max": 50}}
 ```
 
-## Reads and writes
-
-Every read tool is named `<prefix>_<domain>_read`. Reads can run unasked;
-writes are confirmed by the harness.
-
-| Harness     | Reads without asking                                                                                         |
-| ----------- | ------------------------------------------------------------------------------------------------------------ |
-| OpenCode    | always; the plugin asks only before a write                                                                  |
-| Claude Code | the rule `mcp__plugin_google-tools_google-tools__*_read` in `permissions.allow` of `~/.claude/settings.json` |
-| Codex       | always; Codex runs tools that declare `readOnlyHint` unasked, as the read tools do                           |
-| Grok Build  | `grok --allow 'MCPTool(google-tools__*_read)' --allow 'MCPTool(google_*_read)'` (both rules; see below)      |
-| Antigravity | the rule `mcp(google-tools_google-tools/<tool id>)` in `permissions.allow`, one for each read tool           |
-| Hermes      | always; the plugin asks only before a write                                                                  |
-
-Where a write is asked about, and where it is not:
-
-- **OpenCode** grants any action no rule names, so a write runs unasked unless
-  a rule asks for it: add the `google_*` rule shown under
-  [OpenCode](docs/install.md#opencode).
-- **Codex** asks before every write because of the plugin's approval mode.
-  Under `codex exec` it refuses with "MCP tool call requires approval, but
-  approval policy is never". For bounded jobs, see
-  [Writes no one is there to approve](#writes-no-one-is-there-to-approve).
-- **Grok Build** under `grok -p` refuses a write it cannot ask about, unless it
-  is allowed beforehand.
-- **Grok Build** calls the plugin's tools through its `use_tool` tool, and the
-  agent often names a tool without its server first. Grok checks the rules
-  against the name as given, so the server-qualified rule alone does not match
-  that first call. The second rule matches the short name; a write still
-  matches neither.
-- **Antigravity** asks before any MCP tool no rule allows, reads included, and
-  names the plugin's server `google-tools_google-tools` (plugin,
-  then server). `agy -p` refuses a tool it cannot ask about.
-- **Hermes** `hermes chat -q` refuses a write it cannot ask about; `hermes -z`
-  and `--yolo` skip approval, so writes then run unasked. For bounded jobs, see
-  [Writes no one is there to approve](#writes-no-one-is-there-to-approve).
-
-A call a tool's `gate` refuses never runs, whatever the answer. OpenCode and
-Hermes refuse it before they ask, so no prompt shows it; Hermes blocks it with
-the tool's error. Claude Code, Codex, Grok Build and Antigravity draw their
-own prompt before the MCP server sees the call, so they may still ask about
-it; the server then refuses it.
-
-## Writes no one is there to approve
-
-A grant limits a job's writes to one tool, for at most 90 days. The person
-decides the rest: the targets (named ones, or `*` for any), the bounds the
-tool declares (one left out is no limit) and the calls per hour (left out,
-any number). Every call made under a grant is logged. A grant never
-overrides the host's permissions. The
-[conventions](docs/conventions.md#writes-no-one-is-there-to-approve) give the
-contract.
-
-1. In a session where a person answers, supply the key described under
-   [Settings](docs/settings.md), turn on the `grants` toolset alongside the
-   job's toolset, and ask the agent to delegate. It calls
-   `google_grant_create`; the prompt shows the tool, targets, rate, days, every
-   bound the tool declares (`no limit` for one left out) and the reason.
-   Approve once.
-2. Set the same key and `unattended` for the job only, for example
-   `GOOGLE_TOOLS_UNATTENDED=true`. Otherwise grants are not checked.
-3. Let the host allow the write tool in that run, as below. The grant still
-   bounds each call.
-4. Revoke with `google_grant_revoke`, or list grants and their use with
-   `google_grant_read`.
-
-What lets a write reach the package when no one can answer:
-
-- **OpenCode** `opencode run` rejects every question unless an allow rule
-  names the tool (`"permission": { "google_note_create": "allow" }`) or the
-  run starts with `--auto`.
-- **Claude Code** `claude -p` needs the tool in `--allowedTools`, as
-  `mcp__plugin_google-tools_google-tools__google_note_create`.
-- **Codex** `codex exec` needs `approval_mode = "approve"` for that tool under
-  the plugin's MCP server in `config.toml`
-  (`[mcp_servers.<server>.tools.<tool>]`), since the plugin's default asks
-  before every write.
-- **Grok Build** `grok -p` needs both allow rules:
-  `--allow 'MCPTool(google-tools__google_note_create)'` and
-  `--allow 'MCPTool(google_note_create)'`, for the qualified and short names
-  described under [Reads and writes](#reads-and-writes).
-- **Antigravity** `agy -p` needs
-  `mcp(google-tools_google-tools/google_note_create)` in
-  `permissions.allow`.
-- **Hermes** `hermes chat -q` denies by `approvals.single_query_mode` unless
-  allowed. `-z` and `--yolo` skip approvals and run the write; the grant is
-  then the only bound.
-
-### Limits
-
-- A run with every approval skipped (Hermes `-z` or `--yolo`, an
-  always-approve mode, an explicit `allow` for `google_grant_create`, or a
-  global OpenCode V1 `allow`) shows no prompt. A grant created there is not a
-  person's answer, and it can be as wide as any target, no bound and no rate
-  for 90 days: create grants only where the harness asks.
-- An earlier copy of the grants directory put back whole is not detected.
-  Expiry, at most 90 days, bounds what it can restore.
-- Anyone who can read the key can sign grants. Keep it where the agent's
-  tools cannot read it.
-- The OpenCode V2 plugin forces a question for `google_grant_create`
-  through a hook; only hosts that offer that hook run it.
-
-The OpenCode V2 service and Hermes gateway keep the environment they started
-with; see [Settings](docs/settings.md) before changing the job's variables.
-
 ## Layout
 
 - `src/project.ts` — the package's name, tool ID prefix, setting prefix,
@@ -551,13 +448,14 @@ How a release is made is in [`RELEASING.md`](RELEASING.md).
 
 ## Documentation
 
-| Document                           | What it covers                                                             |
-| ---------------------------------- | -------------------------------------------------------------------------- |
-| [Install](docs/install.md)         | every harness's install steps and what to know after installing            |
-| [Settings](docs/settings.md)       | the settings, their flags and variables, and where each harness reads them |
-| [Conventions](docs/conventions.md) | how the tools are named and how they behave                                |
-| [Releasing](RELEASING.md)          | how a release is made                                                      |
-| [Contributing](CONTRIBUTING.md)    | how to propose a change and get it merged                                  |
+| Document                           | What it covers                                                                |
+| ---------------------------------- | ----------------------------------------------------------------------------- |
+| [Install](docs/install.md)         | every harness's install steps and what to know after installing               |
+| [Settings](docs/settings.md)       | the settings, their flags and variables, and where each harness reads them    |
+| [Permissions](docs/permissions.md) | which calls each harness asks about, and grants for writes no one can approve |
+| [Conventions](docs/conventions.md) | how the tools are named and how they behave                                   |
+| [Releasing](RELEASING.md)          | how a release is made                                                         |
+| [Contributing](CONTRIBUTING.md)    | how to propose a change and get it merged                                     |
 
 ## License
 
