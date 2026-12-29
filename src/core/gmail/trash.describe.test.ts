@@ -11,6 +11,13 @@ const handlers = [messagesMetadata(), threadsMetadata()]
 
 const digest = (lines: string[]) => createHash("sha256").update(lines.join("\n")).digest("hex")
 
+/** A handler that refuses the read of `id` with `status`. */
+const refuse = (id: string, status: number, error: object = {}) => ({
+  method: "GET" as const,
+  url: new RegExp(`/${id}\\?`),
+  reply: { status, json: { error } },
+})
+
 describe("google_gmail_trash describe", () => {
   test("headlines the count, shows Count and Deleted after, and lists every message", async () => {
     const h = await mailboxFixture({ handlers })
@@ -90,5 +97,15 @@ describe("google_gmail_trash describe", () => {
     expect(readOnly.calls()).toEqual([])
     const both = (await mailboxFixture({ handlers })).trash.describe({ messages: ["m001"], threads: ["t001"] })
     expect((await toolError(both)).code).toBe("invalid_argument")
+  })
+
+  test.each([
+    ["messages", "m"],
+    ["threads", "t"],
+  ])("one of several %s being gone is `upstream_error`, the only one `not_found`", async (kind, prefix) => {
+    const ids = idsOf(prefix, 3)
+    const h = await mailboxFixture({ handlers: [refuse(ids[1]!, 404, { status: "NOT_FOUND" }), ...handlers] })
+    expect((await toolError(h.trash.describe({ [kind]: ids }))).code).toBe("upstream_error")
+    expect((await toolError(h.trash.describe({ [kind]: [ids[1]] }))).code).toBe("not_found")
   })
 })
