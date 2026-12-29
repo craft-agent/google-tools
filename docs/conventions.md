@@ -879,6 +879,15 @@ and every entry point checks them the same way.
   anyone is asked. Where `execute` would still do a part of what the call
   names (trashing the mail before one that is gone), the describer fails
   without a refusal, so the person is asked.
+- **A tool that reaches other people, changes what is served or deletes for
+  good needs its description** (see "Write classes"). A draft, a comment and
+  a video are named by their ids, and a deploy or a change of traffic does
+  not say what serves now. So `google_gmail_send`,
+  `google_gmail_draft_delete`, `google_comments_delete`,
+  `google_youtube_privacy_set`, `google_youtube_comment_moderate`,
+  `google_youtube_comment_reject`, `google_run_service_deploy` and
+  `google_run_traffic_set` declare `needsDescription`: while Google cannot be
+  read they are refused instead of being asked about.
 - **Values are what Google reports**: a file's name, a tab's title, a
   service's current image. An argument stands in only for what does not
   exist yet.
