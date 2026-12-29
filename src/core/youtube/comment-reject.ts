@@ -47,5 +47,6 @@ export const googleYoutubeCommentReject = defineTool({
   async describe(args, ctx) {
     return describeRejection(await planModeration(args, ctx, "rejected", args.ban_author ?? false))
   },
+  needsDescription: true,
   execute: (args, ctx) => rejectComments(args, ctx),
 })

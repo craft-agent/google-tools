@@ -140,6 +140,7 @@ export const googleGmailSend = defineTool({
   async describe(args, ctx) {
     return (await planSend(args, ctx)).description
   },
+  needsDescription: true,
   async execute(args, ctx) {
     const plan = await planSend(args, ctx)
     const reply = parseReply(sentReply, await plan.send(), "the sent mail")

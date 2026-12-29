@@ -50,5 +50,6 @@ export const googleRunTrafficSet = defineTool({
   async describe(args, ctx) {
     return describeTraffic(await planTraffic(args, ctx))
   },
+  needsDescription: true,
   execute: (args, ctx) => setTraffic(args, ctx),
 })

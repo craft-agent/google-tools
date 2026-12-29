@@ -59,5 +59,6 @@ export const googleRunServiceDeploy = defineTool({
   async describe(args, ctx) {
     return describeDeploy(await planDeploy(args, ctx))
   },
+  needsDescription: true,
   execute: (args, ctx) => deployService(args, ctx),
 })

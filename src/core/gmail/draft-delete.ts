@@ -23,6 +23,7 @@ export const googleGmailDraftDelete = defineTool({
   async describe(args, ctx) {
     return describeDraftDelete(await planDraftDelete(args, ctx))
   },
+  needsDescription: true,
   async execute(args, ctx) {
     const { client, current } = await planDraftDelete(args, ctx)
     await client.request(GMAIL_ROUTES.draftDelete, { params: { draft_id: current.draftId } })

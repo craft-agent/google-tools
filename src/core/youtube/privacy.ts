@@ -99,5 +99,6 @@ export const googleYoutubePrivacySet = defineTool({
   async describe(args, ctx) {
     return describePrivacy(await planPrivacy(args, ctx))
   },
+  needsDescription: true,
   execute: (args, ctx) => setPrivacy(args, ctx),
 })
