@@ -875,7 +875,10 @@ and every entry point checks them the same way.
 - **`describe` reads what `execute` reads, with the same code.** The
   description is planned by the function the call runs on, so it cannot
   promise a write the call would not make. Where `execute` would refuse,
-  `describe` throws, and the call then fails with its own message.
+  `describe` throws the same refusal, and the call fails with it before
+  anyone is asked. Where `execute` would still do a part of what the call
+  names (trashing the mail before one that is gone), the describer fails
+  without a refusal, so the person is asked.
 - **Values are what Google reports**: a file's name, a tab's title, a
   service's current image. An argument stands in only for what does not
   exist yet.
