@@ -1,3 +1,4 @@
+import { ToolError } from "../errors"
 import { defineTool, type CallDescription, type CallHeadline } from "../tool"
 import { itemsDigest, mailText, readItems, type MailSelection } from "./mail-items"
 import { GMAIL_TOOLSET } from "./scopes"
@@ -31,9 +32,20 @@ function countValue({ kind, ids }: MailSelection) {
   return { text, values: { count: ids.length } }
 }
 
-/** What the prompt shows of a move to the trash: the headline, the count and when Gmail deletes it, a line for every item as Google holds it, and the items' history ids as a pin. */
+/**
+ * What the prompt shows of a move to the trash: the headline, the count and when Gmail deletes it, a line for every item as Google holds it, and the items' history ids as a pin.
+ * One of several items being gone is `upstream_error`, not `not_found`: execute would still trash the ones before it, so the description must not refuse the call.
+ */
 async function describeTrash({ client, selection }: TrashPlan): Promise<CallDescription> {
-  const items = await readItems(client, selection.kind, selection.ids)
+  const items = await readItems(client, selection.kind, selection.ids).catch((error: unknown) => {
+    if (selection.ids.length > 1 && error instanceof ToolError && error.code === "not_found") {
+      throw new ToolError("upstream_error", `One of the items could not be read for the prompt. ${error.message}`, {
+        cause: error,
+        details: error.details,
+      })
+    }
+    throw error
+  })
   return {
     headline: trashHeadline(selection),
     facts: [
