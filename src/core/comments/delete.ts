@@ -82,6 +82,7 @@ export const googleCommentsDelete = defineTool({
   async describe(args, ctx) {
     return describeDelete(await planDelete(args, ctx))
   },
+  needsDescription: true,
   async execute(args, ctx) {
     return deletePost(await planDelete(args, ctx))
   },

@@ -47,5 +47,6 @@ export const googleYoutubeCommentModerate = defineTool({
   async describe(args, ctx) {
     return describePublishOrHold(await planModeration(args, ctx, MODERATION_STATUSES[args.moderation]))
   },
+  needsDescription: true,
   execute: (args, ctx) => moderateComments(args, ctx),
 })
